@@ -101,3 +101,4 @@ class MLAnomalyDetector:
 
 # Global instance
 ml_detector = MLAnomalyDetector()
+ml_detector.load_model()

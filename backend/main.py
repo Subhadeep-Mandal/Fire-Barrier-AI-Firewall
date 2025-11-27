@@ -7,12 +7,14 @@ from capture.packet_sniffer import packet_capture
 from security.ip_blocker import ip_blocker
 from api import routes as api_routes
 from api import websocket as ws_broadcast
+from database.db import init_db
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifespan event handler for startup/shutdown"""
     # Startup
+    init_db() # Initialize Database
     packet_capture.start_capture()
     try:
         ws_broadcast.register_loop(asyncio.get_running_loop())

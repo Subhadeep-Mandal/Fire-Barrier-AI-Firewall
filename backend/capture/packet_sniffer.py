@@ -5,10 +5,15 @@ from models.anomaly_detector import ml_detector
 from security.ip_blocker import ip_blocker
 from models.advanced_threats import advanced_detector
 from models.lstm_detector import lstm_detector  # NEW
+from models.signature_detector import signature_detector # NEW
 from models import tls_metadata
 from api import websocket as ws_broadcast
 from capture.flow_extractor import flow_tracker
 from models.cnn_classifier import cnn_classifier
+from response.auto_blocker import auto_responder # NEW
+from models.zero_trust import zt_engine # NEW
+from database.db import SessionLocal
+from database.models import ThreatLog
 
 # Use Layer 3 socket for Windows
 conf.L3socket = conf.L3socket
@@ -68,6 +73,16 @@ class PacketCapture:
             packet_info['src_ip'] = packet[IP].src
             packet_info['dst_ip'] = packet[IP].dst
             packet_info['protocol'] = packet[IP].proto
+
+            # Zero Trust Pre-Check
+            try:
+                allowed, reason = zt_engine.evaluate_connection(packet_info['src_ip'], packet_info)
+                if not allowed:
+                    # If engine says NO, ensure it's blocked
+                    if not ip_blocker.is_blocked(packet_info['src_ip']):
+                        ip_blocker.block_ip(packet_info['src_ip'])
+            except Exception:
+                pass
         
         # Get port info and payload
         if packet.haslayer(TCP):
@@ -87,27 +102,47 @@ class PacketCapture:
         
         # Rule-based detection
         rule_threat = simple_threat_check(packet_info)
+
+        # Signature-based detection
+        sig_threat = False
+        sig_name = None
+        sig_severity = 'LOW'
+        try:
+            sig_threat, sig_name, sig_severity = signature_detector.check_packet(packet_info)
+        except Exception as e:
+            print(f"Error in signature detection: {e}")
         
-        # ML-based detection
+        # ML-based detection (Isolation Forest)
         ml_threat = False
-        if self.training_done and ml_detector.is_trained:
-            ml_threat = ml_detector.is_anomaly(packet_info)
-            if ml_threat:
-                self.ml_threats += 1
+        try:
+            if self.training_done and ml_detector.is_trained:
+                ml_threat = ml_detector.is_anomaly(packet_info)
+                if ml_threat:
+                    self.ml_threats += 1
+        except Exception as e:
+            print(f"Error in ML detection: {e}")
         
         # Advanced threat detection
-        advanced_result = advanced_detector.analyze_packet(packet_info)
-        advanced_threat = advanced_result.get('is_threat', False)
+        advanced_threat = False
+        advanced_result = {}
+        try:
+            advanced_result = advanced_detector.analyze_packet(packet_info)
+            advanced_threat = advanced_result.get('is_threat', False)
+        except Exception as e:
+            print(f"Error in advanced detection: {e}")
         
         # NEW: LSTM Sequential Detection
         lstm_threat = False
-        if lstm_detector.is_trained:
-            lstm_threat = lstm_detector.predict_threat(packet_info)
-            if lstm_threat:
-                self.lstm_threats += 1
+        try:
+            if lstm_detector.is_trained:
+                lstm_threat = lstm_detector.predict_threat(packet_info)
+                if lstm_threat:
+                    self.lstm_threats += 1
+        except Exception as e:
+            print(f"Error in LSTM detection: {e}")
         
         # Combine all detection methods
-        is_threat = rule_threat or ml_threat or advanced_threat or lstm_threat
+        is_threat = rule_threat or ml_threat or advanced_threat or lstm_threat or sig_threat
         
         # Determine detection method and severity
         detection_methods = []
@@ -116,11 +151,23 @@ class PacketCapture:
         
         if rule_threat:
             detection_methods.append('Rule')
+        if sig_threat:
+            detection_methods.append('Signature')
+            threat_details.append(sig_name)
+            if sig_severity == 'CRITICAL':
+                severity = 'CRITICAL'
+            elif sig_severity == 'HIGH' and severity != 'CRITICAL':
+                severity = 'HIGH'
         if ml_threat:
             detection_methods.append('ML')
         if advanced_threat:
             detection_methods.append('Advanced')
-            severity = advanced_result.get('severity', 'MEDIUM')
+            adv_severity = advanced_result.get('severity', 'MEDIUM')
+            if adv_severity == 'CRITICAL':
+                severity = 'CRITICAL'
+            elif adv_severity == 'HIGH' and severity != 'CRITICAL':
+                severity = 'HIGH'
+
             for threat in advanced_result.get('threats', []):
                 threat_details.append(threat['type'])
                 category = threat.get('category', 'unknown')
@@ -194,23 +241,43 @@ class PacketCapture:
             if src_ip and src_ip not in ['127.0.0.1', 'localhost']:
                 self.ip_threat_count[src_ip] = self.ip_threat_count.get(src_ip, 0) + 1
                 
-                # Auto-block based on severity or threshold
-                should_block = False
-                if severity == 'CRITICAL':
-                    should_block = True
-                elif self.ip_threat_count[src_ip] >= self.threat_threshold:
-                    should_block = True
-                
-                if self.auto_block_enabled and should_block:
-                    if not ip_blocker.is_blocked(src_ip):
-                        if not src_ip.startswith('192.168.') and not src_ip.startswith('10.'):
-                            if ip_blocker.block_ip(src_ip):
-                                packet_info['blocked'] = True
-                                print(f"🚫 AUTO-BLOCKED [{severity}]: {src_ip} - {', '.join(threat_details)}")
+                # Zero Trust & Auto Response
+                try:
+                    # Update Zero Trust Score
+                    zt_engine.report_incident(src_ip, severity)
+                    
+                    # Trigger Auto Response Playbook
+                    auto_responder.process_threat(packet_info)
+                    
+                    # Check if blocked by playbook
+                    if ip_blocker.is_blocked(src_ip):
+                        packet_info['blocked'] = True
+                except Exception as e:
+                    print(f"Error in auto response: {e}")
             
             threat_info = f" ({', '.join(threat_details)})" if threat_details else ""
             print(f"🚨 THREAT #{self.total_threats} [{packet_info['detection_method']}] {severity}: {src_ip} -> {packet_info.get('dst_ip')} Port: {packet_info.get('dst_port')}{threat_info}")
             
+            # Save to Database
+            try:
+                db = SessionLocal()
+                threat_log = ThreatLog(
+                    src_ip=src_ip,
+                    dst_ip=packet_info.get('dst_ip'),
+                    src_port=packet_info.get('src_port'),
+                    dst_port=packet_info.get('dst_port'),
+                    protocol=str(packet_info.get('protocol')),
+                    detection_method=packet_info['detection_method'],
+                    severity=severity,
+                    details=str(threat_details),
+                    blocked=packet_info['blocked']
+                )
+                db.add(threat_log)
+                db.commit()
+                db.close()
+            except Exception as e:
+                print(f"❌ DB Error: {e}")
+
             self.threat_list.append(packet_info)
             if len(self.threat_list) > 10:
                 self.threat_list.pop(0)
