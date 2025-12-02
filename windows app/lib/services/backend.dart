@@ -55,6 +55,85 @@ class BackendService {
     return null;
   }
 
+  // --- Virus Scanner Endpoints ---
+  Future<List<dynamic>?> fetchScanHistory() async {
+    try {
+      final res = await http.get(Uri.parse('$_baseUrl/api/scan/history')).timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) return jsonDecode(res.body) as List<dynamic>;
+    } catch (e) {
+      debugPrint('fetchScanHistory error: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> scanFile(String path) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$_baseUrl/api/scan/file'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'path': path}),
+      ).timeout(const Duration(seconds: 30));
+      if (res.statusCode == 200) return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (e) {
+      debugPrint('scanFile error: $e');
+    }
+    return null;
+  }
+
+  Future<List<dynamic>?> scanDirectory(String path) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$_baseUrl/api/scan/directory'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'path': path}),
+      ).timeout(const Duration(seconds: 60));
+      if (res.statusCode == 200) return jsonDecode(res.body) as List<dynamic>;
+    } catch (e) {
+      debugPrint('scanDirectory error: $e');
+    }
+    return null;
+  }
+
+  // --- Deception Logs ---
+  Future<List<dynamic>?> fetchDeceptionLogs() async {
+    try {
+      final res = await http.get(Uri.parse('$_baseUrl/api/deception/logs')).timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) return jsonDecode(res.body) as List<dynamic>;
+    } catch (e) {
+      debugPrint('fetchDeceptionLogs error: $e');
+    }
+    return null;
+  }
+
+  // --- Access Control ---
+  Future<bool> blockTarget(String target, String type, String group) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$_baseUrl/api/block'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'target': target, 'type': type, 'group': group}),
+      ).timeout(const Duration(seconds: 5));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('blockTarget error: $e');
+      return false;
+    }
+  }
+
+  Future<bool> unblockTarget(String target, String type) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$_baseUrl/api/unblock'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'target': target, 'type': type}),
+      ).timeout(const Duration(seconds: 5));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('unblockTarget error: $e');
+      return false;
+    }
+  }
+
   Future<bool> unblockIP(String ip) async {
     try {
       final res = await http.post(Uri.parse('$_baseUrl/api/unblock-ip/$ip')).timeout(const Duration(seconds: 5));

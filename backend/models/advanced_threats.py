@@ -26,6 +26,11 @@ class AdvancedThreatDetector:
             5555: 'Android Debug',
             8080: 'Proxy/Backdoor'
         }
+
+        # Slow/Stealthy Scan Detection
+        self.slow_scan_tracker = defaultdict(list)
+        self.slow_scan_window = 60  # 60 seconds
+        self.slow_scan_threshold = 15  # 15 unique ports in 60s
     
     def detect_ddos(self, src_ip: str, timestamp: float) -> Dict:
         """Detect DDoS attack"""
@@ -86,6 +91,33 @@ class AdvancedThreatDetector:
                 'severity': 'CRITICAL',
                 'details': f'Port {dst_port}: {self.known_malware_ports[dst_port]}',
                 'category': 'malware'
+            }
+        return {'detected': False}
+
+    def detect_slow_scan(self, src_ip: str, dst_port: int, timestamp: float) -> Dict:
+        """Detect slow/stealthy port scanning"""
+        if dst_port is None:
+            return {'detected': False}
+            
+        # Add to tracker
+        self.slow_scan_tracker[src_ip].append((timestamp, dst_port))
+        
+        # Clean old entries for this IP
+        cutoff = timestamp - self.slow_scan_window
+        self.slow_scan_tracker[src_ip] = [
+            (ts, port) for ts, port in self.slow_scan_tracker[src_ip] if ts > cutoff
+        ]
+        
+        # Check unique ports
+        unique_ports = {port for _, port in self.slow_scan_tracker[src_ip]}
+        
+        if len(unique_ports) >= self.slow_scan_threshold:
+             return {
+                'detected': True,
+                'type': 'Slow Port Scan',
+                'severity': 'MEDIUM',
+                'details': f'{len(unique_ports)} ports scanned in {self.slow_scan_window}s',
+                'category': 'port_scan'
             }
         return {'detected': False}
     
@@ -162,6 +194,13 @@ class AdvancedThreatDetector:
                 threats.append(scan_result)
                 if max_severity != 'CRITICAL':
                     max_severity = 'HIGH'
+            
+            # Check Slow Scan
+            slow_scan_result = self.detect_slow_scan(src_ip, dst_port, timestamp)
+            if slow_scan_result['detected']:
+                threats.append(slow_scan_result)
+                if max_severity == 'LOW':
+                    max_severity = 'MEDIUM'
         
         # Check Malicious Port
         if dst_port:
@@ -207,6 +246,15 @@ class AdvancedThreatDetector:
                 del self.port_scan_timestamps[ip]
                 if ip in self.port_scanner:
                     del self.port_scanner[ip]
+
+        # Clear old slow scan data
+        for ip in list(self.slow_scan_tracker.keys()):
+            cutoff = current_time - self.slow_scan_window * 2
+            self.slow_scan_tracker[ip] = [
+                (ts, port) for ts, port in self.slow_scan_tracker[ip] if ts > cutoff
+            ]
+            if not self.slow_scan_tracker[ip]:
+                del self.slow_scan_tracker[ip]
 
 # Global instance
 advanced_detector = AdvancedThreatDetector()

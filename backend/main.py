@@ -5,6 +5,8 @@ import asyncio
 import uvicorn
 from capture.packet_sniffer import packet_capture
 from security.ip_blocker import ip_blocker
+from security.virus_scanner import virus_scanner
+from security.deception import deception_module
 from api import routes as api_routes
 from api import websocket as ws_broadcast
 from database.db import init_db
@@ -16,6 +18,19 @@ async def lifespan(app: FastAPI):
     # Startup
     init_db() # Initialize Database
     packet_capture.start_capture()
+    
+    # Start Virus Protection (Monitor Downloads folder)
+    import os
+    downloads_path = os.path.expanduser("~/Downloads")
+    if os.path.exists(downloads_path):
+        virus_scanner.start_monitoring(downloads_path)
+    else:
+        # Fallback to current directory if Downloads doesn't exist
+        virus_scanner.start_monitoring(".")
+
+    # Start Deception Module (Honey Ports)
+    deception_module.start_honey_ports()
+
     try:
         ws_broadcast.register_loop(asyncio.get_running_loop())
     except Exception:
@@ -56,6 +71,7 @@ def get_stats():
         "lstm_threats": int(stats.get('lstm_threats', 0)),
         "ml_trained": bool(stats['ml_trained']),
         "lstm_trained": bool(stats.get('lstm_stats', {}).get('is_trained', False)),
+        "cnn_trained": bool(stats.get('cnn_trained', False)), # NEW
         "lstm_sequences_collected": int(stats.get('lstm_stats', {}).get('sequences_collected', 0)),
         "lstm_sequences_needed": int(stats.get('lstm_stats', {}).get('sequences_needed', 100)),
         "blocked_ips_count": len(ip_blocker.get_blocked_ips()),

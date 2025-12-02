@@ -98,6 +98,63 @@ def extract_tls_metadata(packet):
             while off + 4 <= len(raw) and off + 4 <= ext_end:
                 ext_type = _u16(raw, off)
                 ext_len = _u16(raw, off + 2)
+                
+                extensions.append(str(ext_type))
+                
+                # SNI Extension (0x0000)
+                if ext_type == 0:
+                    # Skip list length (2) + type (1) + length (2)
+                    if off + 9 <= len(raw):
+                        sni_len = _u16(raw, off + 7)
+                        if off + 9 + sni_len <= len(raw):
+                            sni = raw[off + 9 : off + 9 + sni_len].decode('utf-8', errors='ignore')
+
+                # Supported Groups (Elliptic Curves) (0x000a)
+                elif ext_type == 10:
+                    if off + 6 <= len(raw):
+                        ec_len = _u16(raw, off + 4)
+                        ec_off = off + 6
+                        while ec_off + 2 <= off + 4 + ext_len:
+                            ec = _u16(raw, ec_off)
+                            ec_list.append(str(ec))
+                            ec_off += 2
+
+                # EC Point Formats (0x000b)
+                elif ext_type == 11:
+                    if off + 5 <= len(raw):
+                        ec_pf_len = raw[off + 4]
+                        ec_pf_off = off + 5
+                        while ec_pf_off < off + 4 + ext_len:
+                            ec_point_formats.append(str(raw[ec_pf_off]))
+                            ec_pf_off += 1
+
+                off += 4 + ext_len
+
+        # Construct JA3 Fingerprint
+        # JA3 = SSLVersion,Cipher,SSLExtension,EllipticCurve,EllipticCurvePointFormat
+        ja3_string = ",".join([
+            str(tls_version),
+            "-".join(ciphers),
+            "-".join(extensions),
+            "-".join(ec_list),
+            "-".join(ec_point_formats)
+        ])
+        
+        ja3_hash = hashlib.md5(ja3_string.encode()).hexdigest()
+
+        return {
+            "is_client_hello": True,
+            "tls_version": tls_version,
+            "ja3": ja3_hash,
+            "ja3_string": ja3_string,
+            "sni": sni,
+            "ciphers": ciphers,
+            "extensions": extensions
+        }
+
+    except Exception:
+        return {}
+
                 ext_body_off = off + 4
 
                 extensions.append(str(ext_type))

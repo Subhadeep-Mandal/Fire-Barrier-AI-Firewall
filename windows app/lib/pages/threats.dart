@@ -195,7 +195,13 @@ class _ThreatsPageState extends State<ThreatsPage> {
                                     Expanded(flex: 2, child: Text(t['src_ip'] ?? 'N/A', style: const TextStyle(color: Colors.cyan, fontFamily: 'monospace'))),
                                     Expanded(flex: 2, child: Text(t['dst_ip'] ?? 'N/A', style: const TextStyle(color: Colors.cyan, fontFamily: 'monospace'))),
                                     Expanded(flex: 1, child: Text('${t['dst_port'] ?? t['src_port'] ?? '-'}', style: const TextStyle(color: Colors.redAccent))),
-                                    Expanded(flex: 1, child: Text(t['type'] ?? 'TCP', style: const TextStyle(color: Colors.white))),
+                                    Expanded(
+                                      flex: 1, 
+                                      child: Tooltip(
+                                        message: t['details'] ?? 'No details',
+                                        child: Text(t['type'] ?? 'TCP', style: const TextStyle(color: Colors.white)),
+                                      )
+                                    ),
                                     Expanded(flex: 1, child: Text('${t['size'] ?? 0} bytes', style: const TextStyle(color: Colors.grey))),
                                     Expanded(
                                       flex: 1,

@@ -11,36 +11,52 @@ class MLAnomalyDetector:
         self.feature_count = 0
         
     def extract_features(self, packet_info):
-        """Extract numerical features from packet for ML"""
-        features = []
+        """Extract numerical features from packet for ML (Improved)"""
+        # Feature engineering matching LSTM/CNN logic
+        size = float(packet_info.get('size', 0))
+        src_port = float(packet_info.get('src_port', 0))
+        dst_port = float(packet_info.get('dst_port', 0))
+        protocol = float(packet_info.get('protocol', 0))
+        payload_len = float(len(packet_info.get('payload', b'')))
         
-        # Feature 1: Packet size
-        features.append(packet_info.get('size', 0))
+        # Log transform size and payload
+        log_size = np.log1p(size)
+        log_payload = np.log1p(payload_len)
         
-        # Feature 2: Source port (0 if not available)
-        features.append(packet_info.get('src_port', 0))
+        # Port normalization (0-1)
+        norm_src_port = src_port / 65535.0
+        norm_dst_port = dst_port / 65535.0
         
-        # Feature 3: Destination port (0 if not available)
-        features.append(packet_info.get('dst_port', 0))
+        # Is privileged port?
+        src_priv = 1.0 if src_port < 1024 else 0.0
+        dst_priv = 1.0 if dst_port < 1024 else 0.0
         
-        # Feature 4: Protocol (convert to number)
-        protocol_map = {'TCP': 1, 'UDP': 2, 'OTHER': 0}
-        features.append(protocol_map.get(packet_info.get('type', 'OTHER'), 0))
+        # Protocol normalization (assuming max 255)
+        norm_protocol = protocol / 255.0
         
-        # Feature 5: IP address hash (simplified - last octet of src IP)
-        src_ip = packet_info.get('src_ip', '0.0.0.0')
-        try:
-            last_octet = int(src_ip.split('.')[-1])
-            features.append(last_octet)
-        except:
-            features.append(0)
+        # Time of day normalization
+        import time
+        norm_time = float(packet_info.get('timestamp', time.time()) % 86400) / 86400.0
+
+        features = [
+            log_size,
+            norm_src_port,
+            norm_dst_port,
+            norm_protocol,
+            1.0 if packet_info.get('type') == 'TCP' else 0.0,
+            1.0 if packet_info.get('type') == 'UDP' else 0.0,
+            log_payload,
+            src_priv,
+            dst_priv,
+            norm_time
+        ]
         
         return features
     
     def train(self, packet_list):
         """Train Isolation Forest on normal traffic"""
-        if len(packet_list) < 20:
-            print("⚠️ Not enough data to train ML model (need 20+ packets)")
+        if len(packet_list) < 50: # Increased minimum requirement
+            print("⚠️ Not enough data to train ML model (need 50+ packets)")
             return False
         
         # Extract features from all packets
@@ -53,11 +69,12 @@ class MLAnomalyDetector:
         self.feature_count = X.shape[1]
         
         # Train Isolation Forest
-        # contamination=0.1 means we expect 10% of data to be anomalies
+        # contamination='auto' or low value is better if we assume training data is clean
         self.model = IsolationForest(
-            contamination=0.15,  # Expect 15% anomalies
+            contamination=0.15,  # Updated to 15% as per spec
             random_state=42,
-            n_estimators=100
+            n_estimators=100,    # Updated to 100 as per spec
+            max_samples='auto'
         )
         
         print(f"🧠 Training ML model on {len(X)} packets...")

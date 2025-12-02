@@ -112,9 +112,14 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget build(BuildContext context) {
     final totalPackets = stats['total_packets'] ?? 0;
     final totalThreats = stats['threats_detected'] ?? 0;
-    final lstmThreats = stats['lstm_threats'] ?? stats['ml_threats'] ?? 0;
+    final lstmThreats = stats['lstm_threats'] ?? 0;
     final blockedCount = stats['blocked_ips_count'] ?? 0;
-    final isLstmActive = stats['lstm_trained'] ?? false;
+    
+    final isLstmTrained = stats['lstm_trained'] ?? false;
+    final lstmCollected = stats['lstm_sequences_collected'] ?? 0;
+    final lstmNeeded = stats['lstm_sequences_needed'] ?? 100;
+    final lstmProgress = (lstmCollected / (lstmCollected + lstmNeeded)).clamp(0.0, 1.0);
+
     final threatLevel = _getThreatLevel();
 
     return Padding(
@@ -127,17 +132,25 @@ class _DashboardPageState extends State<DashboardPage> {
             children: [
               const Icon(Icons.shield_outlined, color: Colors.cyanAccent, size: 32),
               const SizedBox(width: 16),
-              Column(
+              const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text('AI-NGFW Dashboard', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.cyanAccent)),
+                children: [
+                  Text('AI-NSFW Dashboard', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.cyanAccent)),
                   Text('Real-time Network Security Monitoring', style: TextStyle(color: Colors.grey)),
                 ],
               ),
               const Spacer(),
-              _buildStatusBadge('running', Colors.green),
+              _buildStatusBadge('System Active', Colors.green),
               const SizedBox(width: 12),
-              _buildStatusBadge('LSTM Active', Colors.indigoAccent),
+              _buildStatusBadge(
+                isLstmTrained ? 'LSTM Active' : 'LSTM Training', 
+                isLstmTrained ? Colors.indigoAccent : Colors.orange
+              ),
+              const SizedBox(width: 12),
+              _buildStatusBadge(
+                (stats['cnn_trained'] ?? false) ? 'CNN Active' : 'CNN Training', 
+                (stats['cnn_trained'] ?? false) ? Colors.tealAccent : Colors.orange
+              ),
             ],
           ),
           const SizedBox(height: 24),
@@ -145,13 +158,17 @@ class _DashboardPageState extends State<DashboardPage> {
           // Stats Cards
           Row(
             children: [
-              Expanded(child: _buildStatCard('Total Packets', '$totalPackets', 'Live monitoring', Colors.cyanAccent)),
+              Expanded(child: _buildStatCard('Total Packets', '$totalPackets', 'Live monitoring', Colors.cyanAccent, Icons.network_check)),
               const SizedBox(width: 16),
-              Expanded(child: _buildStatCard('Threats Detected', '$totalThreats', 'Active threats!', Colors.redAccent)),
+              Expanded(child: _buildStatCard('Threats Detected', '$totalThreats', 'Active threats!', Colors.redAccent, Icons.warning)),
               const SizedBox(width: 16),
-              Expanded(child: _buildStatCard('LSTM Threats', '$lstmThreats', 'Sequential', Colors.indigoAccent)),
+              Expanded(
+                child: isLstmTrained 
+                  ? _buildStatCard('LSTM Threats', '$lstmThreats', 'Sequential Analysis', Colors.indigoAccent, Icons.psychology)
+                  : _buildTrainingCard(lstmCollected, lstmNeeded, lstmProgress),
+              ),
               const SizedBox(width: 16),
-              Expanded(child: _buildStatCard('Blocked IPs', '$blockedCount', 'Auto-blocked', Colors.orangeAccent)),
+              Expanded(child: _buildStatCard('Blocked IPs', '$blockedCount', 'Auto-blocked', Colors.orangeAccent, Icons.block)),
             ],
           ),
           const SizedBox(height: 24),
@@ -161,7 +178,14 @@ class _DashboardPageState extends State<DashboardPage> {
             width: double.infinity,
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: const Color(0xFF1a1a1a),
+              gradient: LinearGradient(
+                colors: [
+                  (threatLevel['color'] as Color).withOpacity(0.2),
+                  Colors.transparent
+                ],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+              ),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: (threatLevel['color'] as Color).withOpacity(0.3)),
             ),
@@ -183,7 +207,8 @@ class _DashboardPageState extends State<DashboardPage> {
           const SizedBox(height: 24),
 
           // Network Activity Chart
-          Expanded(
+          SizedBox(
+            height: 300,
             child: Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
@@ -196,12 +221,29 @@ class _DashboardPageState extends State<DashboardPage> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Network Activity', style: TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Network Activity', style: TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
+                          Row(
+                            children: [
+                              _buildLegendItem('Packets', Colors.cyanAccent),
+                              const SizedBox(width: 16),
+                              _buildLegendItem('Threats', Colors.redAccent),
+                            ],
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 20),
                       Expanded(
                         child: LineChart(
                           LineChartData(
-                            gridData: FlGridData(show: true, drawVerticalLine: true, getDrawingHorizontalLine: (v) => FlLine(color: Colors.white10, strokeWidth: 1), getDrawingVerticalLine: (v) => FlLine(color: Colors.white10, strokeWidth: 1)),
+                            gridData: FlGridData(
+                              show: true, 
+                              drawVerticalLine: true, 
+                              getDrawingHorizontalLine: (v) => FlLine(color: Colors.white.withOpacity(0.05), strokeWidth: 1), 
+                              getDrawingVerticalLine: (v) => FlLine(color: Colors.white.withOpacity(0.05), strokeWidth: 1)
+                            ),
                             titlesData: FlTitlesData(
                               leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 40, getTitlesWidget: (v, m) => Text(v.toInt().toString(), style: const TextStyle(color: Colors.grey, fontSize: 10)))),
                               bottomTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -272,46 +314,145 @@ class _DashboardPageState extends State<DashboardPage> {
               ),
             ),
           ),
-        ],
-      ),
+          const SizedBox(height: 24),
+
+          // Zero Trust Scores
+          if (trustScores.isNotEmpty) ...[
+            const Text('Zero Trust Scores', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 120,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: trustScores.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (context, index) {
+                  final item = trustScores[index];
+                  final score = (item['score'] ?? 50).toDouble();
+                  final ip = item['ip_address'] ?? 'Unknown';
+                  final status = item['status'] ?? 'NEUTRAL';
+                  
+                  Color color = Colors.grey;
+                  if (score >= 80) color = Colors.green;
+                  else if (score >= 40) color = Colors.orange;
+                  else color = Colors.red;
+
+                  return Container(
+                    width: 160,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1a1a1a),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: color.withOpacity(0.3)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(ip, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Text(score.toStringAsFixed(0), style: TextStyle(color: color, fontSize: 24, fontWeight: FontWeight.bold)),
+                            const Spacer(),
+                            Icon(
+                              status == 'TRUSTED' ? Icons.verified_user : (status == 'UNTRUSTED' ? Icons.gpp_bad : Icons.shield),
+                              color: color,
+                            ),
+                          ],
+                        ),
+                        Text(status, style: TextStyle(color: color.withOpacity(0.7), fontSize: 10)),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+
+  Widget _buildLegendItem(String label, Color color) {
+    return Row(
+      children: [
+        Container(width: 12, height: 12, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 4),
+        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+      ],
     );
   }
 
   Widget _buildStatusBadge(String text, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(4),
+        color: color.withOpacity(0.2),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withOpacity(0.5)),
       ),
-      child: Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+          const SizedBox(width: 8),
+          Text(text, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12)),
+        ],
+      ),
     );
   }
 
-  Widget _buildStatCard(String title, String value, String subtitle, Color color) {
+  Widget _buildStatCard(String title, String value, String subtitle, Color color, IconData icon) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: const Color(0xFF1a1a1a),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withOpacity(0.3)),
+        boxShadow: [
+          BoxShadow(color: color.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4)),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-          const SizedBox(height: 8),
-          Text(value, style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: color)),
-          const SizedBox(height: 4),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(Icons.show_chart, size: 12, color: color.withOpacity(0.7)),
-              const SizedBox(width: 4),
-              Text(subtitle, style: TextStyle(color: color.withOpacity(0.7), fontSize: 10)),
+              Text(title, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+              Icon(icon, size: 16, color: color.withOpacity(0.7)),
             ],
-          )
+          ),
+          const SizedBox(height: 12),
+          Text(value, style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: color)),
+          const SizedBox(height: 4),
+          Text(subtitle, style: TextStyle(color: color.withOpacity(0.7), fontSize: 10)),
         ],
       ),
     );
   }
-}
+
+  Widget _buildTrainingCard(int collected, int needed, double progress) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1a1a1a),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.orange.withOpacity(0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('LSTM Training', style: TextStyle(color: Colors.grey, fontSize: 12)),
+              Icon(Icons.model_training, size: 16, color: Colors.orange),
+            ],
+          ),
+          const SizedBox(height: 12),
+          LinearProgressIndicator(value: progress, backgroundColor: Colors.grey[800], color: Colors.orange),
+          const SizedBox(height: 8),
+          Text('${(progress * 100).toInt()}% Complete', style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+          Text('$collected / ${collected + needed} samples', style: TextStyle(color: Colors.orange.withOpacity(0.7), fontSize: 10)),
+        ],
+      ),
+    );
+  }}

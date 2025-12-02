@@ -126,6 +126,8 @@ class _SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
                     _navItem(Icons.block, 'Blocked IPs', '/blocked'),
                     _navItem(Icons.bar_chart, 'Analytics', '/analytics'),
                     _navItem(Icons.verified_user, 'Trust Scores', '/trust-scores'),
+                    _navItem(Icons.security, 'Virus Protection', '/virus-protection'),
+                    _navItem(Icons.bug_report, 'Intrusion Detection', '/intrusion-detection'),
                     _navItem(Icons.developer_board, 'System Internals', '/system-monitor'),
                   ],
                 ),
@@ -150,9 +152,9 @@ class _SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
                             children: [
                               Container(width: 8, height: 8, decoration: BoxDecoration(color: Colors.green, borderRadius: BorderRadius.circular(4))),
                               const SizedBox(width: 12),
-                              Column(
+                              const Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
-                                children: const [
+                                children: [
                                   Text('Running', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
                                   Text('Live monitoring', style: TextStyle(color: Colors.grey, fontSize: 10)),
                                 ],
@@ -171,8 +173,8 @@ class _SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: Colors.deepPurple.withOpacity(0.5)),
                           ),
-                          child: Row(
-                            children: const [
+                          child: const Row(
+                            children: [
                               Icon(Icons.psychology, color: Colors.deepPurpleAccent, size: 16),
                               SizedBox(width: 8),
                               Text('AI Detection Active', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),

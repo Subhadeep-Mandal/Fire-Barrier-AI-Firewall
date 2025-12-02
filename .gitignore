@@ -11,8 +11,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# lib/
+# lib64/
 parts/
 sdist/
 var/
@@ -222,3 +222,41 @@ Thumbs.db
 
 # Docker
 *.log
+
+# --- Flutter/Mobile/Windows App Specific ---
+
+# Mobile App
+mobile_app/.dart_tool/
+mobile_app/.flutter-plugins
+mobile_app/.flutter-plugins-dependencies
+mobile_app/.pub-cache/
+mobile_app/.pub/
+mobile_app/coverage/
+mobile_app/**/*.class
+mobile_app/**/*.iml
+mobile_app/**/*.ipr
+mobile_app/**/*.iws
+mobile_app/.idea/
+mobile_app/doc/api/
+mobile_app/ios/Flutter/.last_build_id
+mobile_app/app.*.symbols
+mobile_app/app.*.map.json
+mobile_app/android/app/debug/
+mobile_app/android/app/profile/
+mobile_app/android/app/release/
+
+# Windows App
+windows app/.dart_tool/
+windows app/.flutter-plugins
+windows app/.flutter-plugins-dependencies
+windows app/.pub-cache/
+windows app/.pub/
+windows app/coverage/
+windows app/**/*.class
+windows app/**/*.iml
+windows app/**/*.ipr
+windows app/**/*.iws
+windows app/.idea/
+windows app/doc/api/
+windows app/app.*.symbols
+windows app/app.*.map.json

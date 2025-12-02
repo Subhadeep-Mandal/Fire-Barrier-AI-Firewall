@@ -14,7 +14,7 @@ class LSTMThreatDetector:
         self.model = None
         self.is_trained = False
         self.sequence_length = 10
-        self.feature_dim = 8
+        self.feature_dim = 10  # Updated to match new feature extraction
         self.packet_sequences = deque(maxlen=self.sequence_length)
         self.training_sequences = []
         self.training_labels = []
@@ -27,22 +27,47 @@ class LSTMThreatDetector:
         print("🧠 LSTM Detector initialized (needs training)")
     
     def extract_features(self, packet_info):
-        """Extract numerical features from packet"""
+        """Extract numerical features from packet with better preprocessing"""
+        # Feature engineering
+        size = float(packet_info.get('size', 0))
+        src_port = float(packet_info.get('src_port', 0))
+        dst_port = float(packet_info.get('dst_port', 0))
+        protocol = float(packet_info.get('protocol', 0))
+        payload_len = float(len(packet_info.get('payload', b'')))
+        
+        # Log transform size and payload to handle large variance
+        log_size = np.log1p(size)
+        log_payload = np.log1p(payload_len)
+        
+        # Port normalization (0-1)
+        norm_src_port = src_port / 65535.0
+        norm_dst_port = dst_port / 65535.0
+        
+        # Is privileged port?
+        src_priv = 1.0 if src_port < 1024 else 0.0
+        dst_priv = 1.0 if dst_port < 1024 else 0.0
+
         features = [
-            float(packet_info.get('size', 0)),
-            float(packet_info.get('src_port', 0)),
-            float(packet_info.get('dst_port', 0)),
-            float(packet_info.get('protocol', 0)),
+            log_size,
+            norm_src_port,
+            norm_dst_port,
+            protocol / 255.0, # Normalize protocol
             1.0 if packet_info.get('type') == 'TCP' else 0.0,
             1.0 if packet_info.get('type') == 'UDP' else 0.0,
-            float(len(packet_info.get('payload', b''))),
-            float(packet_info.get('timestamp', time.time()) % 86400)
+            log_payload,
+            src_priv,
+            dst_priv,
+            float(packet_info.get('timestamp', time.time()) % 86400) / 86400.0 # Normalize time of day
         ]
         return np.array(features)
     
     def add_packet_sequence(self, packet_info, is_threat=False):
         """Add packet to sequence buffer"""
         features = self.extract_features(packet_info)
+        # Update feature dim if it changed
+        if len(features) != self.feature_dim:
+            self.feature_dim = len(features)
+            
         self.packet_sequences.append(features)
         
         if len(self.packet_sequences) == self.sequence_length:
@@ -51,22 +76,29 @@ class LSTMThreatDetector:
             self.training_labels.append(1 if is_threat else 0)
     
     def build_model(self):
-        """Build LSTM neural network architecture"""
+        """Build Advanced LSTM neural network architecture"""
+        from tensorflow.keras.layers import Bidirectional, BatchNormalization
+        
         model = Sequential([
-            LSTM(64, input_shape=(self.sequence_length, self.feature_dim), 
-                 return_sequences=True, activation='tanh'),
+            Bidirectional(LSTM(64, return_sequences=True), input_shape=(self.sequence_length, self.feature_dim)),
+            BatchNormalization(),
+            Dropout(0.3),
+            
+            Bidirectional(LSTM(32, return_sequences=False)),
+            BatchNormalization(),
+            Dropout(0.3),
+            
+            Dense(32, activation='relu'),
             Dropout(0.2),
-            LSTM(32, activation='tanh'),
-            Dropout(0.2),
+            
             Dense(16, activation='relu'),
-            Dropout(0.2),
             Dense(1, activation='sigmoid')
         ])
         
         model.compile(
-            optimizer='adam',
+            optimizer=keras.optimizers.Adam(learning_rate=0.001),
             loss='binary_crossentropy',
-            metrics=['accuracy', 'precision', 'recall']
+            metrics=['accuracy', keras.metrics.Precision(name='precision'), keras.metrics.Recall(name='recall')]
         )
         
         return model
@@ -192,9 +224,19 @@ class LSTMThreatDetector:
                 norm_path = self.model_path.replace('.keras', '_norm.npz')
                 if os.path.exists(norm_path):
                     norm_data = np.load(norm_path)
-                    self.feature_means = norm_data['means']
-                    self.feature_stds = norm_data['stds']
-                    print(f"✅ LSTM model and normalization loaded")
+                    means = norm_data['means']
+                    stds = norm_data['stds']
+                    
+                    if means.shape[0] != self.feature_dim:
+                        print(f"⚠️ LSTM normalization dimension mismatch ({means.shape[0]} vs {self.feature_dim}). Resetting model.")
+                        self.feature_means = None
+                        self.feature_stds = None
+                        self.model = None
+                        self.is_trained = False
+                    else:
+                        self.feature_means = means
+                        self.feature_stds = stds
+                        print(f"✅ LSTM model and normalization loaded")
                 else:
                     print(f"⚠️ LSTM model loaded but normalization params missing")
                 

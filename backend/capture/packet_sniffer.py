@@ -12,6 +12,10 @@ from capture.flow_extractor import flow_tracker
 from models.cnn_classifier import cnn_classifier
 from response.auto_blocker import auto_responder # NEW
 from models.zero_trust import zt_engine # NEW
+from security.dos_protection import dos_detector # NEW
+from security.phishing_detector import phishing_detector # NEW
+from utils.mitre_mapping import mitre_mapper # NEW
+from models.rl_optimizer import rl_optimizer # NEW
 from database.db import SessionLocal
 from database.models import ThreatLog
 
@@ -149,6 +153,22 @@ class PacketCapture:
         threat_details = []
         severity = 'LOW'
         
+        # NEW: DoS Protection Check
+        dos_threat, dos_msg, dos_severity = dos_detector.check_packet(packet_info)
+        if dos_threat:
+            is_threat = True
+            detection_methods.append('DoS-Protection')
+            threat_details.append(dos_msg)
+            severity = dos_severity
+
+        # NEW: Phishing Protection Check
+        phishing_threat, phishing_msg, phishing_severity = phishing_detector.check_packet(packet_info)
+        if phishing_threat:
+            is_threat = True
+            detection_methods.append('Phishing-Protection')
+            threat_details.append(phishing_msg)
+            severity = phishing_severity
+
         if rule_threat:
             detection_methods.append('Rule')
         if sig_threat:
@@ -197,24 +217,28 @@ class PacketCapture:
         except Exception:
             pass
 
-        # NEW: CNN flow classification (if trained)
+        # NEW: CNN flow classification & Training
         try:
-            if cnn_classifier.is_trained:
-                seq = flow_tracker.get_flow_sequence(packet_info, length=cnn_classifier.sequence_length)
-                if seq:
-                    # extract numeric features from sequence for CNN (pooled from packet fields)
-                    features = []
-                    for p in seq:
-                        features.append([
-                            float(p.get('size', 0)),
-                            float(p.get('src_port', 0) or 0),
-                            float(p.get('dst_port', 0) or 0),
-                            float(p.get('protocol', 0) or 0),
-                            1.0 if p.get('type') == 'TCP' else 0.0,
-                            1.0 if p.get('type') == 'UDP' else 0.0,
-                            float(len(p.get('payload', b''))) if p.get('payload') else 0.0,
-                            float(p.get('timestamp', 0) % 86400)
-                        ])
+            seq = flow_tracker.get_flow_sequence(packet_info, length=cnn_classifier.sequence_length)
+            if seq:
+                # extract numeric features from sequence for CNN (pooled from packet fields)
+                features = []
+                for p in seq:
+                    features.append([
+                        float(p.get('size', 0)),
+                        float(p.get('src_port', 0) or 0),
+                        float(p.get('dst_port', 0) or 0),
+                        float(p.get('protocol', 0) or 0),
+                        1.0 if p.get('type') == 'TCP' else 0.0,
+                        1.0 if p.get('type') == 'UDP' else 0.0,
+                        float(len(p.get('payload', b''))) if p.get('payload') else 0.0,
+                        float(p.get('timestamp', 0) % 86400)
+                    ])
+                
+                # Add to training buffer (Auto-trains at 200 samples)
+                cnn_classifier.add_flow_sequence(features, is_threat=is_threat)
+
+                if cnn_classifier.is_trained:
                     try:
                         is_threat_cnn, conf = cnn_classifier.predict_flow(features)
                         if is_threat_cnn:
@@ -256,8 +280,24 @@ class PacketCapture:
                     print(f"Error in auto response: {e}")
             
             threat_info = f" ({', '.join(threat_details)})" if threat_details else ""
+            
+            # MITRE ATT&CK Mapping
+            mitre_info = {}
+            if threat_details:
+                mitre_info = mitre_mapper.get_mitre_info(threat_details[0])
+                print(f"🛡️ MITRE Tactic: {mitre_info['tactic']} | Technique: {mitre_info['name']} ({mitre_info['id']})")
+
             print(f"🚨 THREAT #{self.total_threats} [{packet_info['detection_method']}] {severity}: {src_ip} -> {packet_info.get('dst_ip')} Port: {packet_info.get('dst_port')}{threat_info}")
             
+            # RL Feedback Loop (Reward = -1 for threat)
+            try:
+                state = rl_optimizer.get_state(packet_info)
+                # Assume action 1 (Block) was taken if blocked, else 2 (Alert)
+                action = 1 if packet_info['blocked'] else 2
+                rl_optimizer.update(state, action, -1, state) # Negative reward for threat
+            except Exception:
+                pass
+
             # Save to Database
             try:
                 db = SessionLocal()
@@ -269,7 +309,7 @@ class PacketCapture:
                     protocol=str(packet_info.get('protocol')),
                     detection_method=packet_info['detection_method'],
                     severity=severity,
-                    details=str(threat_details),
+                    details=str(threat_details) + f" [MITRE: {mitre_info.get('id', '')}]",
                     blocked=packet_info['blocked']
                 )
                 db.add(threat_log)
@@ -353,6 +393,7 @@ class PacketCapture:
             'lstm_threats': self.lstm_threats,  # NEW
             'lstm_stats': lstm_stats,  # NEW
             'ml_trained': self.training_done,
+            'cnn_trained': cnn_classifier.is_trained, # NEW
             'threat_stats': self.threat_stats,
             'recent_packets': self.packet_list[-10:] if self.packet_list else []
         }

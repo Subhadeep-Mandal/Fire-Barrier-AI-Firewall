@@ -40,15 +40,24 @@ def collect_sequences(out_path, seq_len=32):
             features = []
             label = 0
             for p in window:
+                # Improved Feature Extraction (Matching LSTM)
+                size = float(p.get('size', 0))
+                src_port = float(p.get('src_port', 0) or 0)
+                dst_port = float(p.get('dst_port', 0) or 0)
+                protocol = float(p.get('protocol', 0) or 0)
+                payload_len = float(len(p.get('payload', b''))) if p.get('payload') else 0.0
+                
                 features.append([
-                    float(p.get('size', 0)),
-                    float(p.get('src_port', 0) or 0),
-                    float(p.get('dst_port', 0) or 0),
-                    float(p.get('protocol', 0) or 0),
+                    np.log1p(size),                   # Log Size
+                    src_port / 65535.0,               # Norm Src Port
+                    dst_port / 65535.0,               # Norm Dst Port
+                    protocol / 255.0,                 # Norm Protocol
                     1.0 if p.get('type') == 'TCP' else 0.0,
                     1.0 if p.get('type') == 'UDP' else 0.0,
-                    float(len(p.get('payload', b''))) if p.get('payload') else 0.0,
-                    float(p.get('timestamp', 0) % 86400)
+                    np.log1p(payload_len),            # Log Payload
+                    1.0 if src_port < 1024 else 0.0,  # Src Privileged
+                    1.0 if dst_port < 1024 else 0.0,  # Dst Privileged
+                    float(p.get('timestamp', 0) % 86400) / 86400.0 # Norm Time
                 ])
                 if p.get('threat'):
                     label = 1

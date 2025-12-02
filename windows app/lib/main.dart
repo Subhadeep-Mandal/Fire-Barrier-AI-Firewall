@@ -6,6 +6,8 @@ import 'pages/threats.dart';
 import 'pages/blocked_ips.dart';
 import 'pages/trust_scores.dart';
 import 'pages/system_monitor.dart';
+import 'pages/virus_protection.dart';
+import 'pages/intrusion_detection.dart';
 import 'widgets/sidebar.dart';
 import 'services/navigation_history.dart';
 import 'services/system_monitor_service.dart';
@@ -69,6 +71,10 @@ class _AppScaffoldState extends State<AppScaffold> {
         return const BlockedIPsPage();
       case '/trust-scores':
         return const TrustScoresPage();
+      case '/virus-protection':
+        return const VirusProtectionPage();
+      case '/intrusion-detection':
+        return const IntrusionDetectionPage();
       case '/system-monitor':
         return const SystemMonitorPage();
       case '/dashboard':

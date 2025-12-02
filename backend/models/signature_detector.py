@@ -15,10 +15,12 @@ class SignatureDetector:
         # Default signatures
         self.signatures["ips"] = {
             "1.1.1.1", # Example (Cloudflare is safe, but for testing)
-            "192.168.1.100" # Example
+            "192.168.1.100", # Example
+            "103.21.244.0", # Known malicious range example
+            "185.156.177.0"
         }
         self.signatures["ports"] = {
-            23, 2323, 3389, 4444, 6667, 1337, 31337
+            23, 2323, 3389, 4444, 6667, 1337, 31337, 5555, 8080
         }
         self.signatures["payloads"] = [
             (b"eval(", "Remote Code Execution"),
@@ -26,9 +28,27 @@ class SignatureDetector:
             (b"/etc/passwd", "Path Traversal"),
             (b"<script>", "XSS"),
             (b"cmd.exe", "Command Injection"),
-            (b"powershell", "PowerShell Injection")
+            (b"powershell", "PowerShell Injection"),
+            (b"wget", "Malicious Download"),
+            (b"curl", "Malicious Download"),
+            (b"whoami", "Reconnaissance"),
+            (b"net user", "Reconnaissance"),
+            (b"alert(", "XSS Test"),
+            (b"javascript:", "XSS"),
+            (b"base64_decode", "Obfuscated Code"),
+            (b"system(", "Command Execution")
         ]
         print("📜 Signature Database Loaded")
+
+    def add_signature(self, type, value, name=None):
+        """Dynamically add a signature"""
+        if type == "ip":
+            self.signatures["ips"].add(value)
+        elif type == "port":
+            self.signatures["ports"].add(int(value))
+        elif type == "payload":
+            if name:
+                self.signatures["payloads"].append((value.encode(), name))
 
     def check_packet(self, packet_info):
         """Check packet against signatures"""
