@@ -226,37 +226,84 @@ Thumbs.db
 # --- Flutter/Mobile/Windows App Specific ---
 
 # Mobile App
-mobile_app/.dart_tool/
-mobile_app/.flutter-plugins
-mobile_app/.flutter-plugins-dependencies
-mobile_app/.pub-cache/
-mobile_app/.pub/
-mobile_app/coverage/
+# Miscellaneous
 mobile_app/**/*.class
+mobile_app/**/*.log
+mobile_app/**/*.pyc
+mobile_app/**/*.swp
+mobile_app/.DS_Store
+mobile_app/.atom/
+mobile_app/.build/
+mobile_app/.buildlog/
+mobile_app/.history
+mobile_app/.svn/
+mobile_app/.swiftpm/
+mobile_app/migrate_working_dir/
+
+# IntelliJ related
 mobile_app/**/*.iml
 mobile_app/**/*.ipr
 mobile_app/**/*.iws
 mobile_app/.idea/
-mobile_app/doc/api/
-mobile_app/ios/Flutter/.last_build_id
+
+# Flutter/Dart/Pub related
+mobile_app/**/doc/api/
+mobile_app/**/ios/Flutter/.last_build_id
+mobile_app/.dart_tool/
+mobile_app/.flutter-plugins-dependencies
+mobile_app/.pub-cache/
+mobile_app/.pub/
+mobile_app/build/
+mobile_app/coverage/
+
+# Symbolication related
 mobile_app/app.*.symbols
+
+# Obfuscation related
 mobile_app/app.*.map.json
-mobile_app/android/app/debug/
-mobile_app/android/app/profile/
-mobile_app/android/app/release/
+
+# Android Studio will place build artifacts here
+mobile_app/android/app/debug
+mobile_app/android/app/profile
+mobile_app/android/app/release
 
 # Windows App
-windows app/.dart_tool/
-windows app/.flutter-plugins
-windows app/.flutter-plugins-dependencies
-windows app/.pub-cache/
-windows app/.pub/
-windows app/coverage/
+# Miscellaneous
 windows app/**/*.class
+windows app/**/*.log
+windows app/**/*.pyc
+windows app/**/*.swp
+windows app/.DS_Store
+windows app/.atom/
+windows app/.build/
+windows app/.buildlog/
+windows app/.history
+windows app/.svn/
+windows app/.swiftpm/
+windows app/migrate_working_dir/
+
+# IntelliJ related
 windows app/**/*.iml
 windows app/**/*.ipr
 windows app/**/*.iws
 windows app/.idea/
-windows app/doc/api/
+
+# Flutter/Dart/Pub related
+windows app/**/doc/api/
+windows app/**/ios/Flutter/.last_build_id
+windows app/.dart_tool/
+windows app/.flutter-plugins-dependencies
+windows app/.pub-cache/
+windows app/.pub/
+windows app/coverage/
+
+# Symbolication related
 windows app/app.*.symbols
+
+# Obfuscation related
 windows app/app.*.map.json
+
+# Android Studio will place build artifacts here
+windows app/android/app/debug
+windows app/android/app/profile
+windows app/android/app/release
