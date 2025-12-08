@@ -307,3 +307,4 @@ windows app/app.*.map.json
 windows app/android/app/debug
 windows app/android/app/profile
 windows app/android/app/release
+*.db
