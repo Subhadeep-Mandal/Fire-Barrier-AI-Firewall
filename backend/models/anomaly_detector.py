@@ -71,7 +71,7 @@ class MLAnomalyDetector:
         # Train Isolation Forest
         # contamination='auto' or low value is better if we assume training data is clean
         self.model = IsolationForest(
-            contamination=0.15,  # Updated to 15% as per spec
+            contamination=0.01,  # Reduced from 0.15 to 0.01 to minimize false positives
             random_state=42,
             n_estimators=100,    # Updated to 100 as per spec
             max_samples='auto'

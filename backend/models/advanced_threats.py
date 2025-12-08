@@ -23,8 +23,8 @@ class AdvancedThreatDetector:
             6667: 'IRC Botnet',
             6666: 'IRC Botnet Alt',
             4444: 'Metasploit',
-            5555: 'Android Debug',
-            8080: 'Proxy/Backdoor'
+            5555: 'Android Debug'
+            # 8080 removed to prevent false positives on dev servers
         }
 
         # Slow/Stealthy Scan Detection

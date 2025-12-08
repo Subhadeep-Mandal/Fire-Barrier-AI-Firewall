@@ -1,6 +1,7 @@
 import subprocess
 import platform
 import os
+import ctypes
 from collections import defaultdict
 
 class IPBlocker:
@@ -8,6 +9,12 @@ class IPBlocker:
         self.blocked_ips = {} # Map IP -> Group
         self.blocked_domains = {} # Map Domain -> Group
         self.is_windows = platform.system() == 'Windows'
+        
+        if self.is_windows and not self.check_admin():
+            print("\n⚠️ WARNING: FireBarrier is NOT running with Administrator privileges!")
+            print("   IP Blocking and Domain Blocking will NOT work.")
+            print("   Please restart the application as Administrator.\n")
+
         self.whitelist = {"127.0.0.1", "0.0.0.0", "localhost", "192.168.1.1"} # Basic whitelist
         self.hosts_path = r"C:\Windows\System32\drivers\etc\hosts" if self.is_windows else "/etc/hosts"
         
@@ -21,6 +28,13 @@ class IPBlocker:
             "Ads": ["doubleclick.net", "googleadservices.com", "adnxs.com"]
         }
 
+    def check_admin(self):
+        """Check if running as Administrator"""
+        try:
+            return ctypes.windll.shell32.IsUserAnAdmin()
+        except:
+            return False
+
     def _expand_domain(self, domain):
         """Expand simple names to common domains (e.g. 'facebook' -> 'facebook.com')"""
         if "." in domain:
@@ -29,10 +43,24 @@ class IPBlocker:
         # If no TLD, try common ones
         return [f"{domain}.com", f"{domain}.net", f"{domain}.org", f"{domain}.in"]
 
+    def is_private_ip(self, ip):
+        """Check if IP is private or loopback"""
+        if ip == '127.0.0.1' or ip == 'localhost': return True
+        if ip.startswith("127."): return True
+        if ip.startswith("10."): return True
+        if ip.startswith("192.168."): return True
+        if ip.startswith("172."):
+            try:
+                second = int(ip.split('.')[1])
+                if 16 <= second <= 31: return True
+            except:
+                pass
+        return False
+
     def block_ip(self, ip_address, group="Manual"):
         """Block an IP address using Windows Firewall or iptables"""
-        if ip_address in self.whitelist:
-            print(f"🛡️ Skipped blocking whitelisted IP: {ip_address}")
+        if ip_address in self.whitelist or self.is_private_ip(ip_address):
+            print(f"🛡️ Skipped blocking local/private IP: {ip_address}")
             return False
 
         if ip_address in self.blocked_ips:
@@ -49,6 +77,11 @@ class IPBlocker:
             print(f"🚫 BLOCKED: {ip_address} (Group: {group})")
             return True
             
+        except subprocess.CalledProcessError as e:
+            print(f"❌ Failed to block {ip_address}: Command failed with exit code {e.returncode}")
+            if e.stderr:
+                print(f"   Error details: {e.stderr.decode().strip()}")
+            return False
         except Exception as e:
             print(f"❌ Failed to block {ip_address}: {e}")
             return False

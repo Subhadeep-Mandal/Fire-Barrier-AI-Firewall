@@ -1,23 +1,21 @@
-from scapy.all import sniff, IP, TCP, UDP, Raw, conf, AsyncSniffer
+from scapy.all import sniff, IP, TCP, UDP, Raw, conf
 import threading
 import time
-import queue
-
 from models.anomaly_detector import ml_detector
 from security.ip_blocker import ip_blocker
 from models.advanced_threats import advanced_detector
 from models.lstm_detector import lstm_detector  # NEW
-from models.signature_detector import signature_detector  # NEW
+from models.signature_detector import signature_detector # NEW
 from models import tls_metadata
 from api import websocket as ws_broadcast
 from capture.flow_extractor import flow_tracker
 from models.cnn_classifier import cnn_classifier
-from response.auto_blocker import auto_responder  # NEW
-from models.zero_trust import zt_engine  # NEW
-from security.dos_protection import dos_detector  # NEW
-from security.phishing_detector import phishing_detector  # NEW
-from utils.mitre_mapping import mitre_mapper  # NEW
-from models.rl_optimizer import rl_optimizer  # NEW
+from response.auto_blocker import auto_responder # NEW
+from models.zero_trust import zt_engine # NEW
+from security.dos_protection import dos_detector # NEW
+from security.phishing_detector import phishing_detector # NEW
+from utils.mitre_mapping import mitre_mapper # NEW
+from models.rl_optimizer import rl_optimizer # NEW
 from database.db import SessionLocal
 from database.models import ThreatLog
 
@@ -32,8 +30,9 @@ def simple_threat_check(packet_info):
     if packet_info.get('src_port') in suspicious_ports or packet_info.get('dst_port') in suspicious_ports:
         return True
     
-    if packet_info.get('size', 100) > 1200 or packet_info.get('size', 100) < 30:
-        return True
+    # Removed aggressive size check to reduce false positives
+    # if packet_info.get('size', 100) > 1200 or packet_info.get('size', 100) < 30:
+    #     return True
     
     return False
 
@@ -51,12 +50,6 @@ class PacketCapture:
         self.auto_block_enabled = True
         self.threat_threshold = 10
         self.ip_threat_count = {}
-        self.sniffer = None
-
-        # Work queue + worker thread for heavy processing
-        self.work_queue = queue.Queue()
-        self.worker_thread = threading.Thread(target=self.worker_loop, daemon=True)
-        self.worker_thread.start()
         
         # NEW: Threat statistics by category
         self.threat_stats = {
@@ -68,37 +61,55 @@ class PacketCapture:
             'command_injection': 0,
             'directory_traversal': 0
         }
-
-    def worker_loop(self):
-        """Background worker that processes packets from the queue."""
-        while True:
-            packet_info, packet = self.work_queue.get()
-            try:
-                self.process_packet(packet_info, packet)
-            except Exception as e:
-                print(f"Worker error: {e}")
-            finally:
-                self.work_queue.task_done()
         
+    def is_private_ip(self, ip):
+        """Check if IP is private or loopback"""
+        if ip == '127.0.0.1' or ip == 'localhost': return True
+        if ip.startswith("127."): return True
+        if ip.startswith("10."): return True
+        if ip.startswith("192.168."): return True
+        if ip.startswith("172."):
+            try:
+                second = int(ip.split('.')[1])
+                if 16 <= second <= 31: return True
+            except:
+                pass
+        return False
+
     def packet_callback(self, packet):
-        """
-        Lightweight callback called by Scapy for each packet.
-        It only extracts basic fields and enqueues the work.
-        """
+        """Process each captured packet"""
+        # Focus on Internet Traffic: Must have IP layer
+        if not packet.haslayer(IP):
+            return
+
+        src_ip = packet[IP].src
+        dst_ip = packet[IP].dst
+
+        # Filter out local-to-local traffic (LAN/Loopback)
+        if self.is_private_ip(src_ip) and self.is_private_ip(dst_ip):
+            return
+
         self.total_packets += 1
         
-        # Extract basic info (kept same fields/names as original)
+        # Extract basic info
         packet_info = {
             'id': self.total_packets,
             'timestamp': time.time(),
-            'size': len(packet)
+            'size': len(packet),
+            'src_ip': src_ip,
+            'dst_ip': dst_ip,
+            'protocol': packet[IP].proto
         }
-        
-        # Get IP layer info
-        if packet.haslayer(IP):
-            packet_info['src_ip'] = packet[IP].src
-            packet_info['dst_ip'] = packet[IP].dst
-            packet_info['protocol'] = packet[IP].proto
+
+        # Zero Trust Pre-Check
+        try:
+            allowed, reason = zt_engine.evaluate_connection(packet_info['src_ip'], packet_info)
+            if not allowed:
+                # If engine says NO, ensure it's blocked
+                if not ip_blocker.is_blocked(packet_info['src_ip']):
+                    ip_blocker.block_ip(packet_info['src_ip'])
+        except Exception:
+            pass
         
         # Get port info and payload
         if packet.haslayer(TCP):
@@ -112,30 +123,10 @@ class PacketCapture:
             packet_info['dst_port'] = packet[UDP].dport
             packet_info['type'] = 'UDP'
             if packet.haslayer(Raw):
-                packet_info['payload'] = bytes(packet[UDP][Raw].load)
+                packet_info['payload'] = bytes(packet[Raw].load)
         else:
             packet_info['type'] = 'OTHER'
-
-        # Enqueue for heavy processing
-        self.work_queue.put((packet_info, packet))
-
-    def process_packet(self, packet_info, packet):
-        """
-        Heavy processing logic moved from the original packet_callback.
-        Logic kept the same; only the initial extraction was moved to packet_callback.
-        """
-
-        # Zero Trust Pre-Check (moved here but same logic)
-        if packet_info.get('src_ip'):
-            try:
-                allowed, reason = zt_engine.evaluate_connection(packet_info['src_ip'], packet_info)
-                if not allowed:
-                    # If engine says NO, ensure it's blocked
-                    if not ip_blocker.is_blocked(packet_info['src_ip']):
-                        ip_blocker.block_ip(packet_info['src_ip'])
-            except Exception:
-                pass
-
+        
         # Rule-based detection
         rule_threat = simple_threat_check(packet_info)
 
@@ -272,7 +263,7 @@ class PacketCapture:
 
                 if cnn_classifier.is_trained:
                     try:
-                        is_threat_cnn, conf_val = cnn_classifier.predict_flow(features)
+                        is_threat_cnn, conf = cnn_classifier.predict_flow(features)
                         if is_threat_cnn:
                             is_threat = True
                             detection_methods.append('CNN')
@@ -326,7 +317,7 @@ class PacketCapture:
                 state = rl_optimizer.get_state(packet_info)
                 # Assume action 1 (Block) was taken if blocked, else 2 (Alert)
                 action = 1 if packet_info['blocked'] else 2
-                rl_optimizer.update(state, action, -1, state)  # Negative reward for threat
+                rl_optimizer.update(state, action, -1, state) # Negative reward for threat
             except Exception:
                 pass
 
@@ -399,43 +390,20 @@ class PacketCapture:
         except Exception:
             pass
     
-    def start_capture(self, iface=None):
-        """Start capturing packets using AsyncSniffer"""
-        if self.is_running:
-            print("⚠️ Packet capture already running.")
-            return
-
+    def start_capture(self):
+        """Start capturing packets in background"""
         self.is_running = True
-        print("🔍 Starting packet capture with LSTM detection...")
-        try:
-            self.sniffer = AsyncSniffer(
-                filter="ip",
-                prn=self.packet_callback,
-                store=False,
-                iface=iface
-            )
-            self.sniffer.start()
-            print("✅ Packet capture started!")
-        except Exception as e:
-            print(f"❌ Capture error: {e}")
-            self.is_running = False
-            self.sniffer = None
-
-    def stop_capture(self):
-        """Stop capturing packets"""
-        if not self.is_running:
-            print("ℹ️ Packet capture is not running.")
-            return
-
-        print("🛑 Stopping packet capture...")
-        self.is_running = False
-        try:
-            if self.sniffer:
-                self.sniffer.stop()
-        except Exception as e:
-            print(f"❌ Error stopping sniffer: {e}")
-        self.sniffer = None
-        print("✅ Packet capture stopped.")
+        
+        def capture():
+            print("🔍 Starting packet capture with LSTM detection...")
+            try:
+                sniff(filter="ip", prn=self.packet_callback, store=False)
+            except Exception as e:
+                print(f"❌ Capture error: {e}")
+        
+        thread = threading.Thread(target=capture, daemon=True)
+        thread.start()
+        print("✅ Packet capture started!")
     
     def get_stats(self):
         """Return current statistics"""
@@ -448,7 +416,7 @@ class PacketCapture:
             'lstm_threats': self.lstm_threats,  # NEW
             'lstm_stats': lstm_stats,  # NEW
             'ml_trained': self.training_done,
-            'cnn_trained': cnn_classifier.is_trained,  # NEW
+            'cnn_trained': cnn_classifier.is_trained, # NEW
             'threat_stats': self.threat_stats,
             'recent_packets': self.packet_list[-10:] if self.packet_list else []
         }
