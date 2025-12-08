@@ -155,43 +155,43 @@ def extract_tls_metadata(packet):
     except Exception:
         return {}
 
-                ext_body_off = off + 4
+        ext_body_off = off + 4
 
-                extensions.append(str(ext_type))
+        extensions.append(str(ext_type))
 
-                # Server Name (type 0)
-                if ext_type == 0 and ext_body_off + 2 <= len(raw):
-                    sn_list_len = _u16(raw, ext_body_off)
-                    p = ext_body_off + 2
-                    if p + 3 <= len(raw):
-                        # parse first name
-                        name_type = raw[p]
-                        name_len = _u16(raw, p + 1)
-                        p += 3
-                        if p + name_len <= len(raw):
-                            try:
-                                sni = raw[p:p + name_len].decode('utf-8', errors='ignore')
-                            except Exception:
-                                sni = None
+        # Server Name (type 0)
+        if ext_type == 0 and ext_body_off + 2 <= len(raw):
+            sn_list_len = _u16(raw, ext_body_off)
+            p = ext_body_off + 2
+            if p + 3 <= len(raw):
+                # parse first name
+                name_type = raw[p]
+                name_len = _u16(raw, p + 1)
+                p += 3
+                if p + name_len <= len(raw):
+                    try:
+                        sni = raw[p:p + name_len].decode('utf-8', errors='ignore')
+                    except Exception:
+                        sni = None
 
-                # Supported Groups (elliptic curves) ext type 10 (0x000a)
-                if ext_type == 10 and ext_body_off + 2 <= len(raw):
-                    grp_len = _u16(raw, ext_body_off)
-                    p = ext_body_off + 2
-                    while p + 1 < ext_body_off + 2 + grp_len and p + 1 < len(raw):
-                        grp = _u16(raw, p)
-                        ec_list.append(str(grp))
-                        p += 2
+        # Supported Groups (elliptic curves) ext type 10 (0x000a)
+        if ext_type == 10 and ext_body_off + 2 <= len(raw):
+            grp_len = _u16(raw, ext_body_off)
+            p = ext_body_off + 2
+            while p + 1 < ext_body_off + 2 + grp_len and p + 1 < len(raw):
+                grp = _u16(raw, p)
+                ec_list.append(str(grp))
+                p += 2
 
-                # EC point formats (type 11)
-                if ext_type == 11 and ext_body_off + 1 <= len(raw):
-                    pf_len = raw[ext_body_off]
-                    p = ext_body_off + 1
-                    while p < ext_body_off + 1 + pf_len and p < len(raw):
-                        ec_point_formats.append(str(raw[p]))
-                        p += 1
+        # EC point formats (type 11)
+        if ext_type == 11 and ext_body_off + 1 <= len(raw):
+            pf_len = raw[ext_body_off]
+            p = ext_body_off + 1
+            while p < ext_body_off + 1 + pf_len and p < len(raw):
+                ec_point_formats.append(str(raw[p]))
+                p += 1
 
-                off = ext_body_off + ext_len
+        off = ext_body_off + ext_len
 
         # Build a JA3-like string: version,ciphers,extensions,elliptic_curves,ec_point_formats
         ja3_str = f"{tls_version},{'-'.join(ciphers)},{'-'.join(extensions)},{'-'.join(ec_list)},{'-'.join(ec_point_formats)}"
