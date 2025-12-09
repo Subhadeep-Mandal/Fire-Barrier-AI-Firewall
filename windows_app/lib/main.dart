@@ -8,6 +8,7 @@ import 'pages/trust_scores.dart';
 import 'pages/system_monitor.dart';
 import 'pages/virus_protection.dart';
 import 'pages/intrusion_detection.dart';
+import 'pages/tor_safety_monitor.dart';
 import 'widgets/sidebar.dart';
 import 'services/navigation_history.dart';
 import 'services/system_monitor_service.dart';
@@ -75,6 +76,8 @@ class _AppScaffoldState extends State<AppScaffold> {
         return const VirusProtectionPage();
       case '/intrusion-detection':
         return const IntrusionDetectionPage();
+      case '/tor-safety':
+        return const TorSafetyMonitorPage();
       case '/system-monitor':
         return const SystemMonitorPage();
       case '/dashboard':

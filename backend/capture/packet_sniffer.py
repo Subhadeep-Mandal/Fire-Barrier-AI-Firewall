@@ -1,4 +1,4 @@
-from scapy.all import sniff, IP, TCP, UDP, Raw, conf
+from scapy.all import sniff, IP, TCP, UDP, Raw, conf, get_working_if, get_if_list, get_if_addr
 import threading
 import time
 from models.anomaly_detector import ml_detector
@@ -396,10 +396,45 @@ class PacketCapture:
         
         def capture():
             print("🔍 Starting packet capture with LSTM detection...")
+            
             try:
-                sniff(filter="ip", prn=self.packet_callback, store=False)
+                print("📋 Scanning Network Interfaces (Windows Mode):")
+                
+                # Use Scapy's advanced interface list
+                best_iface = None
+                
+                # Iterate over all available interfaces
+                for iface in conf.ifaces.values():
+                    # We only care about interfaces with an IPv4 address
+                    if iface.ip and iface.ip != "0.0.0.0" and iface.ip != "127.0.0.1":
+                        print(f"   - {iface.name} | {iface.description} [IP: {iface.ip}]")
+                        
+                        # Logic to pick the best one
+                        # 1. Prefer Wi-Fi
+                        if "Wi-Fi" in iface.name or "Wireless" in iface.description:
+                            best_iface = iface
+                        # 2. Prefer Ethernet if no Wi-Fi yet
+                        elif "Ethernet" in iface.name and (best_iface is None or "Wi-Fi" not in best_iface.name):
+                            best_iface = iface
+                        # 3. Take anything else if nothing found yet
+                        elif best_iface is None:
+                            best_iface = iface
+
+                if best_iface:
+                    print(f"📡 Auto-Selected Interface: {best_iface.name} [IP: {best_iface.ip}]")
+                    # Pass the interface OBJECT, not just the name
+                    sniff(iface=best_iface, filter="ip", prn=self.packet_callback, store=False)
+                else:
+                    print("⚠️ No active interface found with IP. Trying default...")
+                    sniff(filter="ip", prn=self.packet_callback, store=False)
+
             except Exception as e:
-                print(f"❌ Capture error: {e}")
+                print(f"❌ Smart select failed: {e}")
+                print("⚠️ Falling back to default sniffing...")
+                try:
+                    sniff(filter="ip", prn=self.packet_callback, store=False)
+                except Exception as e2:
+                    print(f"❌ Fallback failed: {e2}")
         
         thread = threading.Thread(target=capture, daemon=True)
         thread.start()
