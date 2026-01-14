@@ -97,16 +97,16 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void dispose() {
     _pollTimer?.cancel();
-    BackendService.instance.closeWebSocket();
+    BackendService.instance.closeWebSocket();  
     super.dispose();
   }
 
   Map<String, dynamic> _getThreatLevel() {
-    final count = threats.length;
+    final count = stats['threats_detected'] ?? 0;
 
-    if (count == 0) {
+    if (count < 250) {
       return {'label': 'LOW', 'color': Colors.greenAccent, 'icon': Icons.check_circle_outline};
-    } else if (count < 10) {
+    } else if (count < 500) {
       return {'label': 'MODERATE', 'color': Colors.orangeAccent, 'icon': Icons.warning_amber_rounded};
     } else {
       return {'label': 'HIGH', 'color': Colors.redAccent, 'icon': Icons.error_outline};
@@ -147,9 +147,9 @@ class _DashboardPageState extends State<DashboardPage> {
 
     final isLstmTrained = stats['lstm_trained'] ?? false;
     final lstmCollected = stats['lstm_sequences_collected'] ?? 0;
-    final lstmNeeded = stats['lstm_sequences_needed'] ?? 100;
+    final lstmNeeded = stats['lstm_sequences_needed'] ?? 20;
 
-    final denom = (lstmCollected + lstmNeeded) > 0 ? (lstmCollected + lstmNeeded) : 1;
+    final denom = lstmNeeded > 0 ? lstmNeeded : 1;
     final lstmProgress = (lstmCollected / denom).clamp(0.0, 1.0);
 
     final threatLevel = _getThreatLevel();
@@ -170,7 +170,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('AI-NSFW Dashboard',
+                    Text('AI-NGFW Dashboard',
                         style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.cyanAccent)),
                     Text('Real-time Network Security Monitoring',
                         style: TextStyle(color: Colors.grey)),
@@ -198,15 +198,15 @@ class _DashboardPageState extends State<DashboardPage> {
                         'Live monitoring', Colors.cyanAccent, Icons.network_check)),
                 const SizedBox(width: 16),
                 Expanded(
-                    child: _buildStatCard('Threats Detected', '$totalThreats',
-                        'Active threats!', Colors.redAccent, Icons.warning)),
-                const SizedBox(width: 16),
-                Expanded(
                   child: isLstmTrained
                       ? _buildStatCard('LSTM Threats', '$lstmThreats',
-                      'Sequential Analysis', Colors.indigoAccent, Icons.psychology)
+                      'Sequential Analysis', Colors.purple, Icons.psychology)
                       : _buildTrainingCard(lstmCollected, lstmNeeded, lstmProgress),
                 ),
+                const SizedBox(width: 16),
+                Expanded(
+                    child: _buildStatCard('Threats Detected', '$totalThreats',
+                        'Active threats!', Colors.redAccent, Icons.warning)),
                 const SizedBox(width: 16),
                 Expanded(
                     child: _buildStatCard('Blocked IPs', '$blockedCount',
@@ -283,7 +283,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   separatorBuilder: (_, __) => const SizedBox(width: 12),
-                  itemCount: trustScores.length,
+                  itemCount: trustScores.length > 20 ? 20 : trustScores.length,
                   itemBuilder: (context, index) {
                     final item = trustScores[index];
                     final score = (item['score'] ?? 50).toDouble();

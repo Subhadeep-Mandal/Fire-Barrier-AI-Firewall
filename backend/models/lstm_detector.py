@@ -18,7 +18,7 @@ class LSTMThreatDetector:
         self.packet_sequences = deque(maxlen=self.sequence_length)
         self.training_sequences = []
         self.training_labels = []
-        self.min_training_samples = 100
+        self.min_training_samples = 20  # Lowered from 100 for faster training
         self.model_path = 'models/lstm_model.keras'
         
         self.feature_means = None
