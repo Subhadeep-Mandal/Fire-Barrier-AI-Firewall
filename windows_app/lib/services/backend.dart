@@ -80,6 +80,56 @@ class BackendService {
     return null;
   }
 
+  // --- TOR Detection Endpoints ---
+  Future<Map<String, dynamic>?> fetchTorStats() async {
+    try {
+      final res = await http.get(Uri.parse('$_baseUrl/api/tor-stats')).timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (e) {
+      debugPrint('fetchTorStats error: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> fetchTorConnections() async {
+    try {
+      final res = await http.get(Uri.parse('$_baseUrl/api/tor-connections')).timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (e) {
+      debugPrint('fetchTorConnections error: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> fetchTorBridges() async {
+    try {
+      final res = await http.get(Uri.parse('$_baseUrl/api/tor-bridges')).timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (e) {
+      debugPrint('fetchTorBridges error: $e');
+    }
+    return null;
+  }
+
+  Future<bool> blockTorIp(String ip) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$_baseUrl/api/block-tor-ip/$ip'),
+        headers: {'Content-Type': 'application/json'},
+      ).timeout(const Duration(seconds: 5));
+      
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        debugPrint('TOR Block Response: ${data['message']}');
+        return data['success'] ?? false;
+      }
+      return false;
+    } catch (e) {
+      debugPrint('blockTorIp error: $e');
+      return false;
+    }
+  }
+
   Future<List<dynamic>?> scanDirectory(String path) async {
     try {
       final res = await http.post(

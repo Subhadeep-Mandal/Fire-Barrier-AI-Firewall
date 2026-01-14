@@ -15,7 +15,7 @@ class IPBlocker:
             print("   IP Blocking and Domain Blocking will NOT work.")
             print("   Please restart the application as Administrator.\n")
 
-        self.whitelist = {"127.0.0.1", "0.0.0.0", "localhost", "192.168.1.1"} # Basic whitelist
+        self.whitelist = {"127.0.0.1", "0.0.0.0", "localhost", "LOCAL_TOR", "192.168.1.1"} # Basic whitelist
         self.hosts_path = r"C:\Windows\System32\drivers\etc\hosts" if self.is_windows else "/etc/hosts"
         
         # Predefined categories for group blocking

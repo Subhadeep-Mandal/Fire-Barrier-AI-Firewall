@@ -7,6 +7,8 @@ from capture.packet_sniffer import packet_capture
 from security.ip_blocker import ip_blocker
 from security.virus_scanner import virus_scanner
 from security.deception import deception_module
+from security.tor_detector import tor_detector
+from security.tor_monitor_daemon import init_tor_monitor
 from api import routes as api_routes
 from api import websocket as ws_broadcast
 from database.db import init_db
@@ -17,7 +19,13 @@ async def lifespan(app: FastAPI):
     """Lifespan event handler for startup/shutdown"""
     # Startup
     init_db() # Initialize Database
-    packet_capture.start_capture()
+    
+    # Initialize TOR monitor daemon for continuous detection
+    init_tor_monitor(tor_detector)
+    
+    # Guard against duplicate packet capture on reload
+    if not packet_capture.is_running:
+        packet_capture.start_capture()
     
     # Start Virus Protection (Monitor Downloads folder)
     import os
@@ -73,7 +81,7 @@ def get_stats():
         "lstm_trained": bool(stats.get('lstm_stats', {}).get('is_trained', False)),
         "cnn_trained": bool(stats.get('cnn_trained', False)), # NEW
         "lstm_sequences_collected": int(stats.get('lstm_stats', {}).get('sequences_collected', 0)),
-        "lstm_sequences_needed": int(stats.get('lstm_stats', {}).get('sequences_needed', 100)),
+        "lstm_sequences_needed": int(stats.get('lstm_stats', {}).get('sequences_needed', 20)),
         "blocked_ips_count": len(ip_blocker.get_blocked_ips()),
         "threat_stats": stats.get('threat_stats', {}),
         "status": "running"
@@ -142,9 +150,9 @@ def get_lstm_stats():
     return {
         "is_trained": lstm_stats.get('is_trained', False),
         "sequences_collected": lstm_stats.get('sequences_collected', 0),
-        "sequences_needed": lstm_stats.get('sequences_needed', 100),
+        "sequences_needed": lstm_stats.get('sequences_needed', 20),
         "sequence_length": lstm_stats.get('sequence_length', 10),
-        "training_progress": min(100, int((lstm_stats.get('sequences_collected', 0) / 100) * 100)),
+        "training_progress": min(1000, int((lstm_stats.get('sequences_collected', 0) / 20) * 100)),
         "lstm_threats_detected": int(stats.get('lstm_threats', 0)),
         "status": "trained" if lstm_stats.get('is_trained', False) else "collecting_data"
     }
@@ -199,6 +207,71 @@ def unblock_all_ips():
         "unblocked": unblocked,
         "failed": failed,
         "message": f"Unblocked {len(unblocked)} IPs, failed: {len(failed)}"
+    }
+
+
+# === TOR Detection Endpoints ===
+
+@app.get("/api/tor-stats")
+def get_tor_stats():
+    """Get TOR detection statistics"""
+    try:
+        stats = tor_detector.get_statistics()
+        # Convert defaultdict to regular dict for JSON serialization
+        if 'bridge_protocol_stats' in stats:
+            stats['bridge_protocol_stats'] = dict(stats['bridge_protocol_stats'])
+        if 'network_type_stats' in stats:
+            stats['network_type_stats'] = dict(stats['network_type_stats'])
+        return stats
+    except Exception as e:
+        print(f"Error getting TOR stats: {e}")
+        return {
+            "total_detections": 0,
+            "exit_node_detections": 0,
+            "relay_detections": 0,
+            "bridge_detections": 0,
+            "blocked_count": 0,
+            "threat_level": "LOW",
+            "known_exit_nodes": 0,
+            "known_relays": 0,
+            "known_bridges": 0,
+            "active_connections": 0,
+            "active_bridges": 0,
+            "bridge_protocol_stats": {},
+            "network_type_stats": {},
+            "last_update": None
+        }
+
+
+@app.get("/api/tor-connections")
+def get_tor_connections():
+    """Get active TOR connections"""
+    connections = tor_detector.get_active_connections(limit=50)
+    return {
+        "connections": connections,
+        "count": len(connections)
+    }
+
+
+@app.get("/api/tor-bridges")
+def get_tor_bridges():
+    """Get detected TOR bridge details"""
+    bridges = tor_detector.get_bridge_details()
+    return {
+        "bridges": bridges,
+        "count": len(bridges)
+    }
+
+
+@app.post("/api/block-tor-ip/{ip_address}")
+def block_tor_ip(ip_address: str):
+    """Block a TOR IP address"""
+    success = tor_detector.block_tor_ip(ip_address)
+    return {
+        "success": success,
+        "ip": ip_address,
+        "blocked": success,
+        "message": f"TOR IP {ip_address} {'blocked successfully' if success else 'could not be blocked'}"
     }
 
 
